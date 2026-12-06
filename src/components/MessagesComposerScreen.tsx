@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ShieldCheck,
   Send,
@@ -62,7 +62,27 @@ export function MessagesComposerScreen({
   onLogOutreach,
 }: MessagesComposerScreenProps) {
   const [testSentBanner, setTestSentBanner] = useState<string | null>(null);
+  const [waitingForReturn, setWaitingForReturn] = useState(false);
+  const openedAtRef = useRef<number | null>(null);
   const [scheduleDay, setScheduleDay] = useState("Tue · 9:30 AM IST");
+
+  useEffect(() => {
+    if (!waitingForReturn) return;
+
+    const handleReturn = () => {
+      const openedAt = openedAtRef.current;
+      // Only auto-log if user actually spent a moment in the Gmail/mail tab
+      if (openedAt && Date.now() - openedAt >= 1500) {
+        setWaitingForReturn(false);
+        openedAtRef.current = null;
+        setTestSentBanner(null);
+        onLogOutreach(activeFounderId, "Test Sent");
+      }
+    };
+
+    window.addEventListener("focus", handleReturn);
+    return () => window.removeEventListener("focus", handleReturn);
+  }, [waitingForReturn, activeFounderId, onLogOutreach]);
 
   const activeRanked =
     rankedFounders.find((r) => r.founder.id === activeFounderId) ||
@@ -118,11 +138,12 @@ export function MessagesComposerScreen({
       );
       return;
     }
-    onLogOutreach(founder.id, "Test Sent");
+    openedAtRef.current = Date.now();
+    setWaitingForReturn(true);
     setTestSentBanner(
       mode === "gmail"
-        ? `Opened Gmail compose addressed to ${targetEmail} — click "Send" in Gmail to deliver it to your inbox.`
-        : `Opened your mail app addressed to ${targetEmail} — click "Send" there (or use Open in Gmail if no desktop mail app is set).`
+        ? `Gmail opened addressed to ${targetEmail} — send your email there, and Track Outreach will update automatically when you return to this tab.`
+        : `Mail app opened addressed to ${targetEmail} — send your email there, and Track Outreach will update automatically when you return.`
     );
   };
 
@@ -190,20 +211,22 @@ export function MessagesComposerScreen({
       </div>
 
       {testSentBanner && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
             <span>{testSentBanner}</span>
           </div>
-          <a
-            href={getGmailUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-semibold text-[#2563eb] underline underline-offset-2 hover:text-[#1d4ed8] dark:text-blue-400"
-          >
-            No mail app? Open in Gmail
-            <ExternalLink className="h-3 w-3" />
-          </a>
+          {!waitingForReturn && (
+            <a
+              href={getGmailUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-[#2563eb] underline underline-offset-2 hover:text-[#1d4ed8] dark:text-blue-400"
+            >
+              No mail app? Open in Gmail
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          )}
         </div>
       )}
 

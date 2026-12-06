@@ -22,7 +22,7 @@ function toTitleCaseIfAllCaps(name: string): string {
 function cleanCollegeName(raw: string): string {
   return raw
     .replace(
-      /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)?\.?\s*(?:20\d{2}|19\d{2})\s*[-–—]\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)?\.?\s*(?:20\d{2}|19\d{2})|present|expected|ongoing)\b/gi,
+      /\s*\(?\s*(?:\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:19|20)\d{2}\b.*$/i,
       ""
     )
     .replace(/[,;:\-\s]+$/, "")
@@ -98,9 +98,7 @@ export function generateGroundedEmail(
       : `I'm looking for ${goal} where I can contribute from day one. ${resumePart}would you be open to a brief 15-minute chat next week? I'd also be glad to take on a small trial task first.`;
 
   const signOff = tone === "warm" ? "Warm regards," : "Best,";
-  const footer = [signOff, me, profile.links || profile.headline]
-    .filter(Boolean)
-    .join("\n");
+  const footer = [signOff, me, profile.links].filter(Boolean).join("\n");
 
   const subjectGoal = goal.replace(/^an?\s+/i, "");
   const subject =

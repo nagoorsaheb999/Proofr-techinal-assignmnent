@@ -186,7 +186,7 @@ function extractEducation(lines: string[]): string[] {
     const cleaned = institutionLine
       .replace(/[|•].*$/, "")
       .replace(
-        /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)?\.?\s*(?:20\d{2}|19\d{2})\s*[-–—]\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)?\.?\s*(?:20\d{2}|19\d{2})|present|expected|ongoing)\b/gi,
+        /\s*\(?\s*(?:\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:19|20)\d{2}\b.*$/i,
         ""
       )
       .replace(/\b(?:CGPA|GPA|Percentage)\b.*$/i, "")

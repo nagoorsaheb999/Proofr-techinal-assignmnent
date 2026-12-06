@@ -305,7 +305,11 @@ export default function HomePage() {
     }
   };
 
-  const handleUpdateRecordStatus = (id: string, status: OutreachStatus) => {
+  const handleUpdateRecordStatus = (
+    id: string,
+    status: OutreachStatus,
+    scheduledDay?: string
+  ) => {
     const target = records.find((r) => r.id === id);
     if (status === "Bounced" && target) {
       setSavedEmails((prev) => {
@@ -315,9 +319,22 @@ export default function HomePage() {
       });
     }
     setRecords((prev) =>
-      prev.map((r) =>
-        r.id === id ? { ...r, status, updatedAt: new Date().toISOString() } : r
-      )
+      prev.map((r) => {
+        if (r.id !== id) return r;
+        const nextDay =
+          scheduledDay ??
+          (status === "Scheduled"
+            ? r.scheduledDay || "Tue · 9:30 AM IST"
+            : status === "Test Sent" || status === "Bounced"
+            ? undefined
+            : r.scheduledDay);
+        return {
+          ...r,
+          status,
+          scheduledDay: nextDay,
+          updatedAt: new Date().toISOString(),
+        };
+      })
     );
   };
 

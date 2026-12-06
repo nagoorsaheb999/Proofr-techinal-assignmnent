@@ -185,8 +185,12 @@ function extractEducation(lines: string[]): string[] {
   if (institutionLine) {
     const cleaned = institutionLine
       .replace(/[|•].*$/, "")
-      .replace(/\b(20\d{2}|19\d{2})\s*[-–—]\s*(20\d{2}|present|expected)\b/gi, "")
-      .replace(/[,;:\s]+$/, "")
+      .replace(
+        /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)?\.?\s*(?:20\d{2}|19\d{2})\s*[-–—]\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)?\.?\s*(?:20\d{2}|19\d{2})|present|expected|ongoing)\b/gi,
+        ""
+      )
+      .replace(/\b(?:CGPA|GPA|Percentage)\b.*$/i, "")
+      .replace(/[,;:\-\s]+$/, "")
       .trim();
     if (cleaned.length > 3) return [cleaned.slice(0, 80)];
   }
@@ -252,7 +256,7 @@ export function parseResumeText(
     )
   ).join(", ");
 
-  const detectedName =
+  const rawName =
     lines
       .slice(0, 5)
       .find(
@@ -263,6 +267,13 @@ export function parseResumeText(
       ) ||
     existing?.name ||
     "Your Name";
+
+  const detectedName =
+    rawName === rawName.toUpperCase()
+      ? rawName
+          .toLowerCase()
+          .replace(/\b\w/g, (c) => c.toUpperCase())
+      : rawName;
 
   const skills = matchKeywords(normalized, KNOWN_SKILLS);
   const education = extractEducation(lines);

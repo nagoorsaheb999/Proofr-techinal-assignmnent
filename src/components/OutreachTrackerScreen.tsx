@@ -14,7 +14,11 @@ import { OutreachRecord, OutreachStatus } from "@/types";
 
 interface OutreachTrackerScreenProps {
   records: OutreachRecord[];
-  onUpdateStatus: (id: string, status: OutreachStatus) => void;
+  onUpdateStatus: (
+    id: string,
+    status: OutreachStatus,
+    scheduledDay?: string
+  ) => void;
   onOpenComposer: (founderId: string) => void;
   onWriteFollowUp: (record: OutreachRecord) => void;
   onDeleteRecord: (id: string) => void;
@@ -53,6 +57,13 @@ const STATUS_STYLES: Record<OutreachStatus, string> = {
 };
 
 const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+const SLOT_OPTIONS = [
+  "Mon · 9:30 AM IST",
+  "Tue · 9:30 AM IST",
+  "Wed · 10:00 AM IST",
+  "Thu · 9:30 AM IST",
+  "Fri · 10:30 AM IST",
+];
 const FOUR_DAYS_MS = 4 * 864e5;
 
 function isFollowUpDue(r: OutreachRecord): boolean {
@@ -247,11 +258,28 @@ export function OutreachTrackerScreen({
                         </select>
                       </td>
                       <td className="px-4 py-3.5 text-xs text-[#64748b] dark:text-slate-400">
-                        {rec.scheduledDay ? (
-                          <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-300">
-                            <Calendar className="h-3 w-3" />
-                            {rec.scheduledDay}
-                          </span>
+                        {rec.status === "Scheduled" || rec.scheduledDay ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <Calendar className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                            <select
+                              value={rec.scheduledDay || "Tue · 9:30 AM IST"}
+                              onChange={(e) =>
+                                onUpdateStatus(
+                                  rec.id,
+                                  "Scheduled",
+                                  e.target.value
+                                )
+                              }
+                              aria-label={`Schedule day for ${rec.founderName}`}
+                              className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 focus:outline-none dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300"
+                            >
+                              {SLOT_OPTIONS.map((slot) => (
+                                <option key={slot} value={slot}>
+                                  {slot}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         ) : (
                           <span className="font-mono text-[11px]">
                             → {rec.testEmailUsed}

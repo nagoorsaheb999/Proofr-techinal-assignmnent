@@ -8,7 +8,26 @@ import {
 
 const lowerFirst = (s: string) =>
   /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
-const stripEnd = (s: string) => s.replace(/[.;\s]+$/, "");
+const stripEnd = (s: string) => s.replace(/[.;,\s]+$/, "");
+
+function toTitleCaseIfAllCaps(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return "[Your Name]";
+  if (trimmed === trimmed.toUpperCase()) {
+    return trimmed.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+  return trimmed;
+}
+
+function cleanCollegeName(raw: string): string {
+  return raw
+    .replace(
+      /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)?\.?\s*(?:20\d{2}|19\d{2})\s*[-–—]\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)?\.?\s*(?:20\d{2}|19\d{2})|present|expected|ongoing)\b/gi,
+      ""
+    )
+    .replace(/[,;:\-\s]+$/, "")
+    .trim();
+}
 
 export function generateGroundedEmail(
   profile: UserProfile,
@@ -26,84 +45,90 @@ export function generateGroundedEmail(
 
   const firstName = founder.founderName.split(" ")[0];
   const goal = profile.goal?.trim() || "a founding full-stack internship";
-  const me = profile.name || "[your name]";
-  const myCollege = profile.education[0] || "";
+  const me = toTitleCaseIfAllCaps(profile.name || "");
+  const myCollege = profile.education[0]
+    ? cleanCollegeName(profile.education[0])
+    : "";
   const what = lowerFirst(stripEnd(founder.tagline));
 
-  let hook: string;
+  let opener: string;
   if (match.sharedBackground.length > 0) {
-    hook = `We both have ${match.sharedBackground[0]} in our background, and I've been following what you're building at ${founder.company}: ${what}.`;
+    opener = `I noticed our shared connection to ${match.sharedBackground[0]} and have been following ${founder.company}'s work on ${what}.`;
   } else {
-    hook = `I've been following ${founder.company} and your work on ${what}.`;
+    opener = `I've been following ${founder.company}'s work on ${what} and really admire what your team is building.`;
   }
   if (note.trim()) {
-    hook += ` ${stripEnd(note.trim())}.`;
+    opener += ` ${stripEnd(note.trim())}.`;
   }
 
-  const bestProject = profile.projects[0];
-  const who = `I'm ${me}${myCollege ? `, from ${myCollege}` : ""}.`;
-  const proof = bestProject
-    ? `${who} The most relevant thing I've built: ${lowerFirst(stripEnd(bestProject))}.`
-    : profile.pastCompanies.length > 0
-    ? `${who} Previously I worked at ${profile.pastCompanies[0]} with ${profile.skills.slice(0, 3).join(", ")}.`
-    : `${who} I build full-stack products with ${profile.skills.slice(0, 3).join(", ")}.`;
+  const intro = myCollege
+    ? `I'm ${me}, a student at ${myCollege}.`
+    : `I'm ${me}.`;
 
   const fitSkills = match.sharedSkills.slice(0, 3);
-  const fit =
+  const stackPhrase =
     fitSkills.length > 0
-      ? `I work with ${fitSkills.join(", ")} and would love to put that to use on your team.`
-      : "";
+      ? fitSkills.join(", ")
+      : profile.skills.slice(0, 3).join(", ");
 
-  const resumeLine = attachResumeMention
-    ? `I've attached my resume (${profile.resumeFileName || "resume.pdf"}) for context.`
+  const bestProject = profile.projects[0];
+  let proof = "";
+  if (bestProject) {
+    const cleanedProj = lowerFirst(stripEnd(bestProject));
+    proof = `Recently, I ${cleanedProj}${
+      stackPhrase ? ` using ${stackPhrase}` : ""
+    }.`;
+  } else if (profile.pastCompanies.length > 0) {
+    proof = `Previously, I worked at ${profile.pastCompanies[0]}${
+      stackPhrase ? ` building with ${stackPhrase}` : ""
+    }.`;
+  } else if (stackPhrase) {
+    proof = `I've been building full-stack projects with ${stackPhrase}.`;
+  }
+
+  const backgroundParagraph = [intro, proof].filter(Boolean).join(" ");
+
+  const resumePart = attachResumeMention
+    ? "I've attached my resume for context — "
     : "";
 
-  const ask = `I'm looking for ${goal}. Would you be open to a 15-minute chat next week? I'm also happy to take on a small trial task first.`;
+  const ask =
+    tone === "brief"
+      ? `I'm looking for ${goal}. ${resumePart}would you be open to a quick 15-minute chat next week?`
+      : `I'm looking for ${goal} where I can contribute from day one. ${resumePart}would you be open to a brief 15-minute chat next week? I'd also be glad to take on a small trial task first.`;
 
-  const sign = [
-    tone === "warm" ? "Warm regards," : "Thanks,",
-    me,
-    profile.links || profile.headline,
-  ]
+  const signOff = tone === "warm" ? "Warm regards," : "Best,";
+  const footer = [signOff, me, profile.links || profile.headline]
     .filter(Boolean)
     .join("\n");
 
-  const subjectBase =
+  const subjectGoal = goal.replace(/^an?\s+/i, "");
+  const subject =
     match.sharedBackground.length > 0
-      ? `${match.sharedBackground[0]} → ${founder.company}: ${goal.replace(/^an? /i, "")}`
-      : `${founder.company}: ${goal.replace(/^an? /i, "")} (${fitSkills[0] || profile.skills[0] || "Full-stack"})`;
+      ? `${match.sharedBackground[0]} → ${founder.company}: ${subjectGoal}`
+      : `${founder.company} — ${subjectGoal}${
+          fitSkills[0] ? ` (${fitSkills[0]})` : ""
+        }`;
 
   let paragraphs: string[];
   if (tone === "brief") {
-    paragraphs = [
-      `Hi ${firstName},`,
-      hook,
-      proof,
-      `Open to a 15-minute chat about ${goal}?`,
-      sign,
-    ];
+    paragraphs = [`Hi ${firstName},`, opener, backgroundParagraph, ask, footer];
   } else if (tone === "warm") {
     paragraphs = [
       `Hi ${firstName},`,
-      "I hope your week is going well.",
-      hook,
-      [proof, fit, resumeLine].filter(Boolean).join(" "),
+      "Hope you're having a great week.",
+      opener,
+      backgroundParagraph,
       ask,
-      sign,
+      footer,
     ];
   } else {
-    paragraphs = [
-      `Hi ${firstName},`,
-      hook,
-      [proof, fit, resumeLine].filter(Boolean).join(" "),
-      ask,
-      sign,
-    ];
+    paragraphs = [`Hi ${firstName},`, opener, backgroundParagraph, ask, footer];
   }
 
   return {
     founderId: founder.id,
-    subject: subjectBase[0].toUpperCase() + subjectBase.slice(1),
+    subject: subject[0].toUpperCase() + subject.slice(1),
     body: paragraphs.join("\n\n"),
     tone,
     note,
@@ -117,9 +142,10 @@ export function generateFollowUpEmail(
   record: OutreachRecord
 ): { subject: string; body: string } {
   const firstName = record.founderName.split(" ")[0];
+  const me = toTitleCaseIfAllCaps(profile.name || "");
   return {
     subject: `Re: ${record.subject.replace(/^Re:\s*/i, "")}`,
-    body: `Hi ${firstName},\n\nFollowing up on my note about ${record.company}. I know your inbox is busy, so a one-line reply is plenty. If it helps, I can send a short piece of work specific to ${record.company} before we talk.\n\nThanks,\n${profile.name || ""}`,
+    body: `Hi ${firstName},\n\nFollowing up briefly on my note about ${record.company}. I know your inbox is busy, so a quick one-line reply is plenty — happy to share a short product or engineering note tailored to ${record.company} if helpful.\n\nBest,\n${me}`,
   };
 }
 

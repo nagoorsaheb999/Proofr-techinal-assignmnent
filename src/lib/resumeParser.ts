@@ -349,6 +349,68 @@ function extractEducation(lines: string[]): string[] {
   return [];
 }
 
+function extractPastCompanies(lines: string[]): string[] {
+  // Strictly isolate EXPERIENCE / INTERNSHIPS section so tools like "Postman" or "Google OAuth" in Skills/Projects never leak in
+  const expIdx = lines.findIndex(
+    (l) =>
+      l.length < 45 &&
+      /^[•●▪‣◦*\-–\s]*(experience|work\s+experience|professional\s+experience|internships?|employment)\b/i.test(
+        l
+      )
+  );
+  if (expIdx < 0) return [];
+
+  const nextSectionRe =
+    /^[•●▪‣◦*\-–\s]*(projects?|personal\s+projects?|education|academic|skills?|technical\s+skills|certifications?|achievements?|awards?|publications?|extracurricular|leadership|summary|objective)\b/i;
+
+  const expLines: string[] = [];
+  for (let i = expIdx + 1; i < Math.min(lines.length, expIdx + 30); i++) {
+    if (lines[i].length < 45 && nextSectionRe.test(lines[i])) break;
+    expLines.push(lines[i]);
+  }
+
+  // Only inspect role/company header lines (skip action-verb bullet descriptions)
+  const bulletOrSentenceRe =
+    /^[•●▪‣◦*\-–]|^(built|developed|designed|led|created|launched|implemented|improved|reduced|increased|shipped|automated|trained|worked|collaborated|assisted|managed|integrated)\b/i;
+
+  const headerLines = expLines.filter(
+    (l) => !bulletOrSentenceRe.test(l) && l.length < 120
+  );
+
+  const knownHits = matchKeywords(headerLines.join("\n"), KNOWN_COMPANIES);
+  if (knownHits.length > 0) return knownHits;
+
+  // Fallback: extract company name from patterns like "Role, Company" or "Role at Company" or "Company | Role"
+  const roleWordRe =
+    /\b(intern|internship|developer|engineer|engineering|software|full[\s-]?stack|front[\s-]?end|back[\s-]?end|data|ml|ai|analyst|associate|trainee|consultant|fellow|remote|hybrid|onsite)\b/i;
+
+  const extracted: string[] = [];
+  for (const line of headerLines) {
+    const noDates = line
+      .replace(
+        /\s*\(?\s*(?:\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:19|20)\d{2}\b.*$/i,
+        ""
+      )
+      .trim();
+    if (!noDates) continue;
+
+    // Split on common separators: "|", "—", "–", "-", ",", " at ", "@"
+    const parts = noDates
+      .split(/\s*(?:\||—|–|,|\bat\b|@)\s*/i)
+      .map((p) => p.trim())
+      .filter((p) => p.length > 1 && p.length < 50);
+
+    for (const part of parts) {
+      if (!roleWordRe.test(part) && !/^(present|remote|india)$/i.test(part)) {
+        extracted.push(part);
+        break;
+      }
+    }
+  }
+
+  return Array.from(new Set(extracted)).slice(0, 4);
+}
+
 function extractHighlights(lines: string[], matchedSkills: string[]): string[] {
   const verb =
     /^(built|developed|designed|led|created|launched|implemented|improved|reduced|increased|shipped|automated|trained|founded|managed|analy[sz]ed|wrote|won|grew|scaled|deployed|optimi[sz]ed)\b/i;
@@ -418,7 +480,7 @@ export function parseResumeText(
 
   const skills = matchKeywords(normalized, KNOWN_SKILLS);
   const education = extractEducation(lines);
-  const pastCompanies = matchKeywords(normalized, KNOWN_COMPANIES);
+  const pastCompanies = extractPastCompanies(lines);
   const interests = inferInterests(normalized, skills);
   const projects = extractHighlights(lines, skills);
   const detectedCity = inferCity(normalized);

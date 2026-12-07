@@ -369,39 +369,47 @@ function extractPastCompanies(lines: string[]): string[] {
     expLines.push(lines[i]);
   }
 
-  // Only inspect role/company header lines (skip action-verb bullet descriptions)
-  const bulletOrSentenceRe =
-    /^[•●▪‣◦*\-–]|^(built|developed|designed|led|created|launched|implemented|improved|reduced|increased|shipped|automated|trained|worked|collaborated|assisted|managed|integrated)\b/i;
+  // Only inspect concise role/company header lines (skip bullets, wrapped sentences, tech-stack lines, and date-only lines)
+  const skipLineRe =
+    /^[•●▪‣◦*\-–]|^[a-z]|^(built|developed|designed|led|created|launched|implemented|improved|reduced|increased|shipped|automated|trained|worked|collaborated|assisted|managed|integrated|tech\s*stack|technologies|tools|skills|stack|environment)\b|\.\s*$/i;
 
   const headerLines = expLines.filter(
-    (l) => !bulletOrSentenceRe.test(l) && l.length < 120
+    (l) => !skipLineRe.test(l) && l.length >= 3 && l.length <= 90
   );
 
   const knownHits = matchKeywords(headerLines.join("\n"), KNOWN_COMPANIES);
   if (knownHits.length > 0) return knownHits;
 
-  // Fallback: extract company name from patterns like "Role, Company" or "Role at Company" or "Company | Role"
-  const roleWordRe =
-    /\b(intern|internship|developer|engineer|engineering|software|full[\s-]?stack|front[\s-]?end|back[\s-]?end|data|ml|ai|analyst|associate|trainee|consultant|fellow|remote|hybrid|onsite)\b/i;
+  const roleOrNoiseRe =
+    /\b(intern|internship|developer|engineer|engineering|software|full[\s-]?stack|front[\s-]?end|back[\s-]?end|web|mobile|app|data|ml|ai|analyst|associate|trainee|apprentice|consultant|fellow|lead|manager|architect|researcher|volunteer|contributor|cohort|program|remote|hybrid|onsite|virtual|present|bengaluru|bangalore|hyderabad|mumbai|chennai|delhi|pune|gurugram|noida|india|andhra\s+pradesh|telangana|karnataka|tamil\s+nadu|maharashtra)\b/i;
 
+  const skillSet = new Set(KNOWN_SKILLS.map((s) => s.toLowerCase()));
   const extracted: string[] = [];
+
   for (const line of headerLines) {
     const noDates = line
       .replace(
         /\s*\(?\s*(?:\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:19|20)\d{2}\b.*$/i,
         ""
       )
+      .replace(/\((?:remote|hybrid|onsite|internship|full[\s-]?time|part[\s-]?time)\)/gi, "")
       .trim();
     if (!noDates) continue;
 
-    // Split on common separators: "|", "—", "–", "-", ",", " at ", "@"
+    // Split on common separators: "|", "—", "–", " - ", ",", " at ", "@"
     const parts = noDates
-      .split(/\s*(?:\||—|–|,|\bat\b|@)\s*/i)
-      .map((p) => p.trim())
-      .filter((p) => p.length > 1 && p.length < 50);
+      .split(/\s*(?:\||—|–|\s-\s|,|\bat\b|@)\s*/i)
+      .map((p) => p.replace(/^[:\-\s]+|[:\-\s]+$/g, "").trim())
+      .filter((p) => p.length >= 2 && p.length <= 45);
 
     for (const part of parts) {
-      if (!roleWordRe.test(part) && !/^(present|remote|india)$/i.test(part)) {
+      const wordCount = part.split(/\s+/).length;
+      if (
+        wordCount <= 5 &&
+        !roleOrNoiseRe.test(part) &&
+        !skillSet.has(part.toLowerCase()) &&
+        !/^\d+$/.test(part)
+      ) {
         extracted.push(part);
         break;
       }

@@ -71,15 +71,37 @@ export function generateGroundedEmail(
       ? fitSkills.join(", ")
       : profile.skills.slice(0, 3).join(", ");
 
-  const bestProject = profile.projects[0];
+  const bestProject = (() => {
+    if (!profile.projects.length) return "";
+    const targetTerms = [
+      ...founder.techStack,
+      ...founder.domainTags,
+      founder.sector,
+    ].map((t) => t.toLowerCase());
+    return [...profile.projects].sort((a, b) => {
+      const score = (p: string) =>
+        targetTerms.filter((t) => p.toLowerCase().includes(t)).length;
+      return score(b) - score(a);
+    })[0];
+  })();
+
   let proof = "";
   if (bestProject) {
-    const cleanedProj = lowerFirst(stripEnd(bestProject));
-    proof = `Recently, I ${cleanedProj}${
-      stackPhrase ? ` using ${stackPhrase}` : ""
-    }.`;
+    const dashIdx = bestProject.indexOf(" — ");
+    if (dashIdx > 0) {
+      const projName = bestProject.slice(0, dashIdx).trim();
+      const projDetail = lowerFirst(stripEnd(bestProject.slice(dashIdx + 3)));
+      proof = `Recently, I built ${projName}, where I ${projDetail}${
+        stackPhrase ? ` using ${stackPhrase}` : ""
+      }.`;
+    } else {
+      const cleanedProj = lowerFirst(stripEnd(bestProject));
+      proof = `Recently, I ${cleanedProj}${
+        stackPhrase ? ` using ${stackPhrase}` : ""
+      }.`;
+    }
   } else if (profile.pastCompanies.length > 0) {
-    proof = `Previously, I worked at ${profile.pastCompanies[0]}${
+    proof = `Previously, I worked on ${profile.pastCompanies[0]}${
       stackPhrase ? ` building with ${stackPhrase}` : ""
     }.`;
   } else if (stackPhrase) {

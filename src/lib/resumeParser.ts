@@ -101,18 +101,124 @@ const KNOWN_COMPANIES = [
   "Practo",
 ];
 
-const KNOWN_INTERESTS = [
-  "Applied AI",
-  "DevTools",
-  "B2B SaaS",
-  "Fintech",
-  "Consumer AI",
-  "Voice & Video",
-  "EdTech",
-  "Hiring & Careers",
-  "Research & Data",
-  "Robotics & Hardware",
-];
+const INTEREST_SIGNALS: Record<string, string[]> = {
+  "Applied AI": [
+    "Applied AI",
+    "Machine Learning",
+    "Deep Learning",
+    "PyTorch",
+    "TensorFlow",
+    "LLM",
+    "NLP",
+    "Computer Vision",
+    "RAG",
+    "LangChain",
+    "OpenAI",
+    "Gemini",
+    "AI Agent",
+    "Voice AI",
+    "Generative AI",
+  ],
+  DevTools: [
+    "DevTools",
+    "Docker",
+    "Kubernetes",
+    "CLI",
+    "SDK",
+    "Compiler",
+    "C++",
+    "Rust",
+    "Go",
+    "CI/CD",
+    "GitHub Actions",
+    "Observability",
+    "OpenTelemetry",
+    "Developer Tools",
+  ],
+  "B2B SaaS": [
+    "B2B SaaS",
+    "SaaS",
+    "Next.js",
+    "PostgreSQL",
+    "Prisma",
+    "GraphQL",
+    "CRM",
+    "Dashboard",
+    "JWT",
+    "REST API",
+    "FastAPI",
+    "Django",
+    "Node.js",
+  ],
+  Fintech: [
+    "Fintech",
+    "Payments",
+    "UPI",
+    "Razorpay",
+    "Stripe",
+    "Banking",
+    "Trading",
+    "Finance",
+    "Wallet",
+    "KYC",
+    "Accounting",
+  ],
+  "Consumer AI": [
+    "Consumer AI",
+    "WebRTC",
+    "Video",
+    "Audio",
+    "EdTech",
+    "Mobile",
+    "Flutter",
+    "Android",
+    "Swift",
+    "E-commerce",
+    "Social",
+  ],
+  "Hiring & Careers": [
+    "Hiring",
+    "Recruiting",
+    "Recruiter",
+    "Talent",
+    "ATS",
+    "Resume",
+    "HR",
+    "Careers",
+  ],
+};
+
+function inferInterests(text: string, skills: string[]): string[] {
+  const combined = `${text}\n${skills.join(" ")}`;
+  const scored: { sector: string; hits: number }[] = [];
+
+  for (const [sector, keywords] of Object.entries(INTEREST_SIGNALS)) {
+    const hits = matchKeywords(combined, keywords).length;
+    if (hits > 0) {
+      scored.push({ sector, hits });
+    }
+  }
+
+  scored.sort((a, b) => b.hits - a.hits);
+  return scored.slice(0, 4).map((s) => s.sector);
+}
+
+function inferCity(text: string): string {
+  const cities = [
+    "Bengaluru",
+    "Bangalore",
+    "Mumbai",
+    "Hyderabad",
+    "Chennai",
+    "Gurugram",
+    "Delhi",
+    "Noida",
+    "Pune",
+  ];
+  const found = matchKeywords(text, cities)[0];
+  if (!found) return "Bengaluru";
+  return found.toLowerCase() === "bangalore" ? "Bengaluru" : found;
+}
 
 const ALIASES: [RegExp, string][] = [
   [/indian institute of technology,?\s*\(?([a-z]+)\)?/gi, "IIT $1"],
@@ -148,24 +254,52 @@ function matchKeywords(text: string, dictionary: string[]): string[] {
   return Array.from(new Set(found));
 }
 
+function cleanCollegeString(raw: string): string {
+  return raw
+    // Remove leading bullet or degree prefix when followed by separator + college
+    .replace(/^[•●▪‣◦*\-–]\s*/, "")
+    .replace(
+      /^(?:B\.?Tech|B\.?E\.?|M\.?Tech|B\.?Sc|M\.?Sc|BCA|MCA|Bachelor(?:'s)?(?:\s+of\s+[A-Za-z &]+)?|Master(?:'s)?(?:\s+of\s+[A-Za-z &]+)?)\s*(?:in\s+[A-Za-z &]+)?\s*[-–—,|:]\s*/i,
+      ""
+    )
+    // Remove leading date ranges like "2022 - 2026 |" or "Aug 2023 – Jun 2026"
+    .replace(
+      /^\(?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:19|20)\d{2}\s*[-–—]\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:(?:19|20)\d{2}|present|expected|ongoing)\)?\s*[|•,\-–—:]?\s*/i,
+      ""
+    )
+    // Remove trailing pipes/bullets, dates, CGPA/GPA
+    .replace(/[|•].*$/, "")
+    .replace(
+      /\s*\(?\s*(?:\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:19|20)\d{2}\b.*$/i,
+      ""
+    )
+    .replace(/\b(?:CGPA|GPA|SGPA|Percentage|Score)\b.*$/i, "")
+    .replace(/[,;:\-\s]+$/, "")
+    .trim();
+}
+
 function extractEducation(lines: string[]): string[] {
   // Strictly isolate the EDUCATION section so hackathons/workshops elsewhere never leak into Education
-  const eduIdx = lines.findIndex((l) =>
-    /^(education|academic\s+background|qualifications?)\b/i.test(l)
+  const eduIdx = lines.findIndex(
+    (l) =>
+      l.length < 40 &&
+      /^[•●▪‣◦*\-–\s]*(education|academic\s+background|academic\s+qualifications?|qualifications?)\b/i.test(
+        l
+      )
   );
   const nextSectionRe =
-    /^(experience|work\s+experience|internships?|projects?|skills?|technical\s+skills|certifications?|achievements?|publications?|extracurricular|leadership|summary|objective)\b/i;
+    /^[•●▪‣◦*\-–\s]*(experience|work\s+experience|internships?|projects?|skills?|technical\s+skills|certifications?|achievements?|awards?|publications?|extracurricular|leadership|coursework|relevant\s+coursework|languages?|summary|objective)\b/i;
 
   let eduLines: string[] = [];
   if (eduIdx >= 0) {
-    for (let i = eduIdx + 1; i < Math.min(lines.length, eduIdx + 10); i++) {
-      if (nextSectionRe.test(lines[i])) break;
+    for (let i = eduIdx + 1; i < Math.min(lines.length, eduIdx + 12); i++) {
+      if (lines[i].length < 40 && nextSectionRe.test(lines[i])) break;
       eduLines.push(lines[i]);
     }
   } else {
     // No explicit EDUCATION header: only inspect lines that contain degree/college indicators
     eduLines = lines.filter((l) =>
-      /\b(B\.?Tech|B\.?E\.?|M\.?Tech|B\.?Sc|M\.?Sc|BCA|MCA|Bachelor|Master|University|Institute of Technology|College of Engineering)\b/i.test(
+      /\b(B\.?Tech|B\.?E\.?|M\.?Tech|B\.?Sc|M\.?Sc|BCA|MCA|Bachelor|Master|University|Institute of Technology|College of Engineering|Engineering College)\b/i.test(
         l
       )
     );
@@ -175,23 +309,29 @@ function extractEducation(lines: string[]): string[] {
   const matched = matchKeywords(eduText, KNOWN_EDUCATION);
   if (matched.length > 0) return matched;
 
-  const institutionLine = eduLines.find(
-    (l) =>
-      /\b(university|institute|college|school|academy|iit|nit|iiit|bits|vit|srm|jntu)\b/i.test(
-        l
-      ) && l.length < 130
-  );
+  // Prefer higher-education institution lines (skip high school / 10th / 12th)
+  const isHighSchool = (l: string) =>
+    /\b(high\s+school|secondary|senior\s+secondary|10th|12th|intermediate|junior\s+college|ssc|hsc|cbse|icse)\b/i.test(
+      l
+    );
+
+  const institutionLine =
+    eduLines.find(
+      (l) =>
+        !isHighSchool(l) &&
+        /\b(university|institute|college|academy|polytechnic|iit|nit|iiit|bits|vit|srm|jntu)\b/i.test(
+          l
+        ) &&
+        l.length < 150
+    ) ||
+    eduLines.find(
+      (l) =>
+        /\b(university|institute|college|school|academy)\b/i.test(l) &&
+        l.length < 150
+    );
 
   if (institutionLine) {
-    const cleaned = institutionLine
-      .replace(/[|•].*$/, "")
-      .replace(
-        /\s*\(?\s*(?:\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:19|20)\d{2}\b.*$/i,
-        ""
-      )
-      .replace(/\b(?:CGPA|GPA|Percentage)\b.*$/i, "")
-      .replace(/[,;:\-\s]+$/, "")
-      .trim();
+    const cleaned = cleanCollegeString(institutionLine);
     if (cleaned.length > 3) return [cleaned.slice(0, 80)];
   }
 
@@ -202,7 +342,8 @@ function extractEducation(lines: string[]): string[] {
       ) && l.length < 120
   );
   if (degreeLine) {
-    return [degreeLine.replace(/[|•].*$/, "").trim().slice(0, 80)];
+    const cleaned = cleanCollegeString(degreeLine);
+    if (cleaned.length > 2) return [cleaned.slice(0, 80)];
   }
 
   return [];
@@ -278,8 +419,9 @@ export function parseResumeText(
   const skills = matchKeywords(normalized, KNOWN_SKILLS);
   const education = extractEducation(lines);
   const pastCompanies = matchKeywords(normalized, KNOWN_COMPANIES);
-  const interests = matchKeywords(normalized, KNOWN_INTERESTS);
+  const interests = inferInterests(normalized, skills);
   const projects = extractHighlights(lines, skills);
+  const detectedCity = inferCity(normalized);
 
   const nextTestEmail =
     existing?.testEmail && existing.testEmail !== "aarav.sharma@iitb.ac.in"
@@ -293,16 +435,13 @@ export function parseResumeText(
     headline:
       existing?.headline ||
       [education[0], skills.slice(0, 3).join(", ")].filter(Boolean).join(" • "),
-    preferredCity: existing?.preferredCity || "Bengaluru",
+    preferredCity: existing?.preferredCity || detectedCity,
     goal: existing?.goal || "a founding full-stack internship",
     links: detectedLinks || "",
     education,
     pastCompanies,
     skills,
-    interests:
-      interests.length > 0
-        ? interests
-        : ["Applied AI", "DevTools", "B2B SaaS"],
+    interests,
     projects,
     rawResumeText: normalized.slice(0, 12000),
     resumeFileName: fileName,
@@ -337,7 +476,7 @@ export async function extractTextFromFile(file: File): Promise<string> {
       for (const item of content.items) {
         if (!("str" in item)) continue;
         const curY = item.transform?.[5] ?? null;
-        if (y !== null && curY !== null && Math.abs(curY - y) > 2) {
+        if (y !== null && curY !== null && Math.abs(curY - y) > 3.5) {
           out += "\n";
         }
         out += item.str;

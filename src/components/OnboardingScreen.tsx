@@ -220,9 +220,23 @@ export function OnboardingScreen({
           </p>
 
           {profile.resumeFileName && (
-            <div className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              <FileText className="h-3.5 w-3.5 text-[#2563eb]" />
-              Loaded: {profile.resumeFileName}
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <div className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                <FileText className="h-3.5 w-3.5 text-[#2563eb]" />
+                Loaded: {profile.resumeFileName}
+              </div>
+              {profile.rawResumeText && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasteText(profile.rawResumeText);
+                    setShowPasteBox((v) => !v);
+                  }}
+                  className="text-xs font-medium text-[#2563eb] underline underline-offset-2 hover:text-[#1d4ed8]"
+                >
+                  {showPasteBox ? "Hide extracted text" : "Inspect extracted text"}
+                </button>
+              )}
             </div>
           )}
 
@@ -378,9 +392,9 @@ export function OnboardingScreen({
             />
 
             <TagEditor
-              label="Past Companies"
+              label="Experience / Internships"
               items={profile.pastCompanies}
-              placeholder="Add past company or lab..."
+              placeholder="Add role, internship, or company..."
               onChange={(pastCompanies) =>
                 onUpdateProfile({ ...profile, pastCompanies })
               }

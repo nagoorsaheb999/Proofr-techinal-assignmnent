@@ -126,9 +126,7 @@ export function generateGroundedEmail(
   const subject =
     match.sharedBackground.length > 0
       ? `${match.sharedBackground[0]} → ${founder.company}: ${subjectGoal}`
-      : `${founder.company} — ${subjectGoal}${
-          fitSkills[0] ? ` (${fitSkills[0]})` : ""
-        }`;
+      : `${founder.company} — ${subjectGoal}`;
 
   let paragraphs: string[];
   if (tone === "brief") {

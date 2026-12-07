@@ -353,90 +353,187 @@ function extractPastCompanies(lines: string[]): string[] {
   // Strictly isolate EXPERIENCE / INTERNSHIPS section so tools like "Postman" or "Google OAuth" in Skills/Projects never leak in
   const expIdx = lines.findIndex(
     (l) =>
-      l.length < 45 &&
-      /^[•●▪‣◦*\-–\s]*(experience|work\s+experience|professional\s+experience|internships?|employment)\b/i.test(
+      l.length < 60 &&
+      /^[•●▪‣◦*\-–|\s]*(experience|work\s+experience|professional\s+experience|relevant\s+experience|internship\s+experience|internships?|training|industrial\s+training|employment|work\s+history)\b/i.test(
         l
       )
   );
-  if (expIdx < 0) return [];
+  let expLines: string[] = [];
+  if (expIdx >= 0) {
+    const nextSectionRe =
+      /^[•●▪‣◦*\-–|\s]*(projects?|personal\s+projects?|academic\s+projects?|education|academic|skills?|technical\s+skills|certifications?|achievements?|awards?|publications?|extracurricular|leadership|summary|objective)\b/i;
 
-  const nextSectionRe =
-    /^[•●▪‣◦*\-–\s]*(projects?|personal\s+projects?|education|academic|skills?|technical\s+skills|certifications?|achievements?|awards?|publications?|extracurricular|leadership|summary|objective)\b/i;
-
-  const expLines: string[] = [];
-  for (let i = expIdx + 1; i < Math.min(lines.length, expIdx + 30); i++) {
-    if (lines[i].length < 45 && nextSectionRe.test(lines[i])) break;
-    expLines.push(lines[i]);
+    for (let i = expIdx + 1; i < Math.min(lines.length, expIdx + 35); i++) {
+      if (lines[i].length < 50 && nextSectionRe.test(lines[i])) break;
+      expLines.push(lines[i]);
+    }
+  } else {
+    // Fallback if EXPERIENCE header wasn't isolated: inspect lines explicitly mentioning Intern / Internship / Trainee
+    expLines = lines.filter(
+      (l) =>
+        /\b(intern|internship|trainee|apprentice)\b/i.test(l) &&
+        l.length <= 140
+    );
   }
 
-  // Only inspect concise role/company header lines (skip bullets, wrapped sentences, tech-stack lines, and date-only lines)
-  const skipLineRe =
-    /^[•●▪‣◦*\-–]|^[a-z]|^(built|developed|designed|led|created|launched|implemented|improved|reduced|increased|shipped|automated|trained|worked|collaborated|assisted|managed|integrated|tech\s*stack|technologies|tools|skills|stack|environment)\b|\.\s*$/i;
+  // Skip action-verb bullet descriptions and tech-stack lines (do NOT skip a header line just because it has a leading bullet!)
+  const actionVerbBulletRe =
+    /^[•●▪‣◦*\-–▸►]?\s*(built|developed|designed|led|created|launched|implemented|improved|reduced|increased|shipped|automated|trained|worked|collaborated|assisted|managed|integrated|architected|engineered|deployed|optimized|analyzed|researched|maintained|tested|configured|spearheaded|orchestrated|established)\b/i;
+  const techLabelRe =
+    /^[•●▪‣◦*\-–▸►]?\s*(tech\s*stack|technologies|tools|skills|stack|environment)\s*[:\-]/i;
 
-  const headerLines = expLines.filter(
-    (l) => !skipLineRe.test(l) && l.length >= 3 && l.length <= 90
-  );
+  const isLocationTechSubtitle = (rawLine: string) => {
+    const line = rawLine.replace(/^[•●▪‣◦*\-–▸►]\s*/, "").trim();
+    return (
+      (line.match(/·/g) || []).length >= 2 ||
+      /^(vijayawada|visakhapatnam|hyderabad|bengaluru|bangalore|mumbai|chennai|delhi|new\s+delhi|pune|gurugram|noida|kolkata|remote|hybrid|onsite)\b/i.test(
+        line
+      )
+    );
+  };
 
-  const knownHits = matchKeywords(headerLines.join("\n"), KNOWN_COMPANIES);
-  if (knownHits.length > 0) return knownHits;
+  const roleKeywordRe =
+    /\b(intern|internship|developer|engineer|analyst|associate|trainee|apprentice|consultant|fellow|manager|architect|researcher|lead|founder|co-founder)\b/i;
 
-  const roleOrNoiseRe =
-    /\b(intern|internship|developer|engineer|engineering|software|full[\s-]?stack|front[\s-]?end|back[\s-]?end|web|mobile|app|data|ml|ai|analyst|associate|trainee|apprentice|consultant|fellow|lead|manager|architect|researcher|volunteer|contributor|cohort|program|remote|hybrid|onsite|virtual|present|bengaluru|bangalore|hyderabad|mumbai|chennai|delhi|pune|gurugram|noida|india|andhra\s+pradesh|telangana|karnataka|tamil\s+nadu|maharashtra)\b/i;
-
-  const skillSet = new Set(KNOWN_SKILLS.map((s) => s.toLowerCase()));
-  const extracted: string[] = [];
-
-  for (const line of headerLines) {
-    const noDates = line
+  const cleanExpLine = (line: string) =>
+    line
+      .replace(/^[•●▪‣◦*\-–▸►]\s*/, "")
       .replace(
-        /\s*\(?\s*(?:\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:19|20)\d{2}\b.*$/i,
+        /\(?(?:\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:19|20)\d{2}(?:\s*[-–—to]+\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:(?:19|20)\d{2}|present|current|ongoing))?\)?/gi,
         ""
       )
-      .replace(/\((?:remote|hybrid|onsite|internship|full[\s-]?time|part[\s-]?time)\)/gi, "")
+      .replace(
+        /\s*\|\s*(?:remote|hybrid|onsite|virtual|india|vijayawada|hyderabad|bengaluru|bangalore|mumbai|chennai|delhi|pune|gurugram|noida).*$/i,
+        ""
+      )
+      .replace(/[|\-–—,\s]+$/, "")
+      .replace(/^[|\-–—,\s]+/, "")
       .trim();
-    if (!noDates) continue;
 
-    // Split on common separators: "|", "—", "–", " - ", ",", " at ", "@"
-    const parts = noDates
-      .split(/\s*(?:\||—|–|\s-\s|,|\bat\b|@)\s*/i)
-      .map((p) => p.replace(/^[:\-\s]+|[:\-\s]+$/g, "").trim())
-      .filter((p) => p.length >= 2 && p.length <= 45);
+  const extracted: string[] = [];
 
-    for (const part of parts) {
-      const wordCount = part.split(/\s+/).length;
+  for (let i = 0; i < expLines.length; i++) {
+    const line = expLines[i];
+    if (
+      actionVerbBulletRe.test(line) ||
+      techLabelRe.test(line) ||
+      /^[a-z]/.test(line) ||
+      isLocationTechSubtitle(line)
+    ) {
+      continue;
+    }
+    if (line.length < 3 || line.length > 140) continue;
+
+    const nextLine = expLines[i + 1] || "";
+    const followedBySubtitleOrBullet =
+      isLocationTechSubtitle(nextLine) || actionVerbBulletRe.test(nextLine);
+
+    if (roleKeywordRe.test(line) || followedBySubtitleOrBullet) {
+      const cleaned = cleanExpLine(line);
       if (
-        wordCount <= 5 &&
-        !roleOrNoiseRe.test(part) &&
-        !skillSet.has(part.toLowerCase()) &&
-        !/^\d+$/.test(part)
+        cleaned.length >= 3 &&
+        cleaned.length <= 120 &&
+        !isLocationTechSubtitle(cleaned) &&
+        !/^\d+$/.test(cleaned)
       ) {
-        extracted.push(part);
-        break;
+        extracted.push(cleaned);
       }
     }
   }
 
-  return Array.from(new Set(extracted)).slice(0, 4);
+  // Also include any known company hits from non-action-verb lines
+  const nonActionText = expLines
+    .filter((l) => !actionVerbBulletRe.test(l) && !techLabelRe.test(l))
+    .join("\n");
+  const knownHits = matchKeywords(nonActionText, KNOWN_COMPANIES);
+  for (const company of knownHits) {
+    if (!extracted.some((e) => e.toLowerCase().includes(company.toLowerCase()))) {
+      extracted.push(company);
+    }
+  }
+
+  return Array.from(new Set(extracted)).slice(0, 6);
 }
 
 function extractHighlights(lines: string[], matchedSkills: string[]): string[] {
   const verb =
     /^(built|developed|designed|led|created|launched|implemented|improved|reduced|increased|shipped|automated|trained|founded|managed|analy[sz]ed|wrote|won|grew|scaled|deployed|optimi[sz]ed)\b/i;
 
-  const bullets = lines
-    .map((l) =>
-      l
-        .replace(/^[•●▪‣◦*\-–]\s*/, "")
-        .replace(/[,;:\s]+(and|or)?\s*$/i, "")
-        .trim()
-    )
-    .filter((l) => l.length > 24 && l.length < 220 && verb.test(l));
+  const cleanBullet = (l: string) =>
+    l
+      .replace(/^[•●▪‣◦*\-–▸►]\s*/, "")
+      .replace(/[,;:\s]+(and|or)?\s*$/i, "")
+      .trim();
 
   const scoreBullet = (b: string) =>
     (/\d/.test(b) ? 2 : 0) +
     matchedSkills.filter((k) =>
       b.toLowerCase().includes(k.toLowerCase())
     ).length;
+
+  // 1. Try extracting "Project Name — summary bullet" pairs from the PROJECTS section
+  const projIdx = lines.findIndex(
+    (l) =>
+      l.length < 45 &&
+      /^[•●▪‣◦*\-–|\s]*(projects?|personal\s+projects?|key\s+projects?|academic\s+projects?)\b/i.test(
+        l
+      )
+  );
+
+  const pairedProjects: string[] = [];
+  if (projIdx >= 0) {
+    const nextSectionRe =
+      /^[•●▪‣◦*\-–|\s]*(experience|work\s+experience|internships?|education|academic|skills?|technical\s+skills|certifications?|achievements?|awards?|publications?|extracurricular|leadership|summary|objective)\b/i;
+
+    const projLines: string[] = [];
+    for (let i = projIdx + 1; i < Math.min(lines.length, projIdx + 35); i++) {
+      if (lines[i].length < 45 && nextSectionRe.test(lines[i])) break;
+      projLines.push(lines[i]);
+    }
+
+    let currentTitle = "";
+    for (const rawLine of projLines) {
+      const cleaned = cleanBullet(rawLine);
+      if (!cleaned) continue;
+
+      if (verb.test(cleaned) && cleaned.length > 24 && cleaned.length < 220) {
+        if (currentTitle) {
+          pairedProjects.push(`${currentTitle} — ${cleaned}`);
+          currentTitle = ""; // Pair the top bullet with each project title
+        }
+      } else if (
+        !/^[a-z]/.test(cleaned) &&
+        !/^(tech\s*stack|technologies|tools)\s*[:\-]/i.test(cleaned) &&
+        cleaned.length >= 3 &&
+        cleaned.length <= 90
+      ) {
+        // Clean trailing "| Next.js, React", links, or dates from the project title
+        const titleOnly = cleaned
+          .replace(/\s*\|\s*(?:github|live|demo|link|vercel|netlify).*$/i, "")
+          .replace(/\s*\|\s*[A-Za-z0-9.+,\s·/-]+$/, "")
+          .replace(
+            /\s*\(?(?:\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:19|20)\d{2}.*$/i,
+            ""
+          )
+          .replace(/[|\-–—,\s]+$/, "")
+          .trim();
+        if (titleOnly.length >= 3 && titleOnly.length <= 65) {
+          currentTitle = titleOnly;
+        }
+      }
+    }
+  }
+
+  if (pairedProjects.length > 0) {
+    return Array.from(new Set(pairedProjects))
+      .sort((a, b) => scoreBullet(b) - scoreBullet(a))
+      .slice(0, 5);
+  }
+
+  // 2. Fallback to top action-verb bullets
+  const bullets = lines
+    .map(cleanBullet)
+    .filter((l) => l.length > 24 && l.length < 220 && verb.test(l));
 
   return Array.from(new Set(bullets))
     .sort((a, b) => scoreBullet(b) - scoreBullet(a))
@@ -451,7 +548,14 @@ export function parseResumeText(
   const normalized = normalizeResumeAliases(rawText.trim());
   const lines = normalized
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    .map((l) => {
+      const trimmed = l.trim();
+      // Collapse spaced-out PDF headings like "E X P E R I E N C E" -> "EXPERIENCE"
+      if (/^(?:[A-Za-z]\s+){3,}[A-Za-z]$/.test(trimmed)) {
+        return trimmed.replace(/\s+/g, "");
+      }
+      return trimmed;
+    })
     .filter(Boolean);
 
   const emailMatch = normalized.match(/[\w.+-]+@[\w-]+\.[\w.]+/);
@@ -543,17 +647,32 @@ export async function extractTextFromFile(file: File): Promise<string> {
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
       let y: number | null = null;
+      let prevX: number | null = null;
       for (const item of content.items) {
         if (!("str" in item)) continue;
         const curY = item.transform?.[5] ?? null;
+        const curX = item.transform?.[4] ?? null;
         if (y !== null && curY !== null && Math.abs(curY - y) > 3.5) {
           out += "\n";
+          prevX = null;
+        } else if (
+          prevX !== null &&
+          curX !== null &&
+          curX - prevX > 18 &&
+          !out.endsWith(" ") &&
+          !out.endsWith("\n")
+        ) {
+          out += " | ";
         }
         out += item.str;
         y = curY;
+        if (curX !== null && "width" in item && typeof item.width === "number") {
+          prevX = curX + item.width;
+        }
         if ("hasEOL" in item && item.hasEOL) {
           out += "\n";
           y = null;
+          prevX = null;
         }
       }
       out += "\n";

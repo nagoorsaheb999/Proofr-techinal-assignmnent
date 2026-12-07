@@ -106,7 +106,7 @@ export function MessagesComposerScreen({
     .filter(Boolean).length;
 
   const buildSafePayload = () => {
-    const safeSubject = `[Test] ${draft?.subject || ""}`;
+    const safeSubject = draft?.subject || "";
     const safeBody = draft?.body || "";
     return { safeSubject, safeBody };
   };
